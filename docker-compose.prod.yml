@@ -1,0 +1,30 @@
+# Production overlay for a server that already runs Traefik (host network, Let's Encrypt resolver
+# named "letsencrypt", entrypoint "websecure"). Nothing is published on host ports; Traefik routes
+# by hostname via these labels.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Required in .env: APP_HOST (e.g. survey.example.com), FRONTEND_URL=https://$APP_HOST,
+# VITE_API_URL=https://$APP_HOST, plus the secrets from .env.example.
+services:
+  backend:
+    ports: !override []
+    environment:
+      # Safe here: the backend is reachable only through Traefik, which sets X-Forwarded-For.
+      TRUST_PROXY_HEADERS: "true"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.survey-api.rule=Host(`${APP_HOST:?set APP_HOST in .env}`) && PathPrefix(`/api`)
+      - traefik.http.routers.survey-api.entrypoints=websecure
+      - traefik.http.routers.survey-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.survey-api.priority=100
+      - traefik.http.services.survey-api.loadbalancer.server.port=8000
+
+  frontend:
+    ports: !override []
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.survey-web.rule=Host(`${APP_HOST:?set APP_HOST in .env}`)
+      - traefik.http.routers.survey-web.entrypoints=websecure
+      - traefik.http.routers.survey-web.tls.certresolver=letsencrypt
+      - traefik.http.services.survey-web.loadbalancer.server.port=80
